@@ -24,7 +24,7 @@ These sources establish relevant platform constraints, not a complete dependency
 2. Establish a minimal Android Gradle project and wrapper; verify dependency/toolchain versions and build in a JDK-enabled environment.
 3. Add an application shell and browser navigation with lifecycle-safe WebView ownership.
 4. Implement/test a correct single-stream download and safe destination handling.
-5. Add persistence, pause/resume/recovery, then range validation and segmented transfer behind tests.
+5. The current next milestone begins with a pure byte-range planner and boundary tests; then add HTTP range/validator probing, write-integrity tests, and only then parallel transfer integration. Persistence and pause/resume/recovery follow once safe transfer state exists.
 6. Add observable media candidate detection and downloadable-media UX, with explicit DRM/auth limitations.
 7. Add privacy controls/ad blocking only after selecting and validating a maintainable, legally compatible implementation.
 8. Add background execution appropriate to API level, notifications, and storage/export recovery.

@@ -25,7 +25,7 @@ Updated: 2026-12-19
 - **Regression check:** CI `:app:assembleDebug` passed in run `50481829912`.
 - **Prevention:** Use explicit setters for setter-only Java APIs and qualify outer Activity members in callbacks nested inside receiver lambdas.
 
-- **Advanced download and browser features remain absent.** Basic WebView download events now enqueue through Android's system `DownloadManager` and save to public Downloads. There is no app-managed queue/UI, adaptive segmentation, resume/retry controls, integrity hashing, media sniffer, ad/tracker filter, or custom SAF export/recovery flow. Download requests do not yet forward WebView cookies, so authenticated downloads may fail.
+- **Advanced download and browser features remain absent.** Basic WebView download events enqueue through Android's system `DownloadManager` and save to public Downloads. The new pure byte-range planner is only an allocation utility; it is not yet connected to network transfers. There is no app-managed queue/UI, HTTP range/validator probing, adaptive segmentation, resume/retry controls, integrity hashing, media sniffer, ad/tracker filter, or custom SAF export/recovery flow. Download requests do not yet forward WebView cookies, so authenticated downloads may fail.
 
 ## Risks to track during implementation
 
