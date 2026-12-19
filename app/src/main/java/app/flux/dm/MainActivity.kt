@@ -64,13 +64,13 @@ class MainActivity : Activity() {
                     if (url != null) address.setText(url)
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    progress.setVisibility(ProgressBar.GONE)
+                    this@MainActivity.progress.setVisibility(ProgressBar.GONE)
                 }
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    progress.setProgress(newProgress)
-                    progress.setVisibility(if (newProgress in 1..99) ProgressBar.VISIBLE else ProgressBar.GONE)
+                    this@MainActivity.progress.setProgress(newProgress)
+                    this@MainActivity.progress.setVisibility(if (newProgress in 1..99) ProgressBar.VISIBLE else ProgressBar.GONE)
                 }
             }
         }
