@@ -3,7 +3,7 @@ name: Android debug build
 on:
   pull_request:
   push:
-    branches: [main, "arena/**"]
+    branches: [main]
 
 permissions:
   contents: read

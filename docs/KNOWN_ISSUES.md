@@ -4,7 +4,8 @@ Updated: 2026-12-19
 
 ## Blockers
 
-- **Local build and device installation are unverified.** The debug APK now builds successfully in GitHub Actions and is uploaded as the `flux-debug-apk` artifact (14-day retention). This sandbox cannot download the artifact from GitHub's external artifact storage host, and no Android device is available here for installation verification.
+- **Local build and device installation are unverified.** The debug APK builds successfully in GitHub Actions and is uploaded as the `flux-debug-apk` artifact (14-day retention). This sandbox cannot download the artifact from GitHub's external artifact storage host, and no Android device is available here for installation verification.
+- **Intermittent dependency throttling:** one push-triggered build received HTTP 429 responses from Maven Central while fetching Gradle plugin dependencies. The same source commit built and uploaded the APK successfully in the PR-triggered run `50483059182`. Branch pushes now rely on the PR workflow instead of launching duplicate builds; `main` pushes still build.
 
 ## Defect record: Java/Kotlin target mismatch
 
