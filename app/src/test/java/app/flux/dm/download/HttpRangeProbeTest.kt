@@ -26,7 +26,10 @@ class HttpRangeProbeTest {
             body = byteArrayOf(42)
         )
 
-        val result = HttpRangeProbe { connection }.probe("https://example.test/file")
+        val result = HttpRangeProbe { connection }.probe(
+            "https://example.test/file",
+            mapOf("User-Agent" to "FLUX-test-agent")
+        )
 
         assertTrue(result.supportsByteRanges)
         assertTrue(result.safeToSegment)
@@ -35,6 +38,7 @@ class HttpRangeProbeTest {
         assertEquals("Wed, 21 Oct 2015 07:28:00 GMT", result.lastModified)
         assertEquals("bytes=0-0", connection.getRequestProperty("Range"))
         assertEquals("identity", connection.getRequestProperty("Accept-Encoding"))
+        assertEquals("FLUX-test-agent", connection.getRequestProperty("User-Agent"))
         assertTrue(connection.disconnected)
     }
 

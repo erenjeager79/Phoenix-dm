@@ -38,7 +38,7 @@ class HttpRangeProbe(
             ?: throw IOException("Only HTTP and HTTPS URLs can be probed")
     }
 ) {
-    fun probe(url: String): RangeProbeResult {
+    fun probe(url: String, requestHeaders: Map<String, String> = emptyMap()): RangeProbeResult {
         var currentUrl = try {
             URL(url)
         } catch (error: Exception) {
@@ -54,6 +54,7 @@ class HttpRangeProbe(
                 connection.requestMethod = "GET"
                 connection.setRequestProperty("Range", "bytes=0-0")
                 connection.setRequestProperty("Accept-Encoding", "identity")
+                requestHeaders.forEach { (name, value) -> connection.setRequestProperty(name, value) }
                 connection.connectTimeout = CONNECT_TIMEOUT_MILLIS
                 connection.readTimeout = READ_TIMEOUT_MILLIS
                 connection.instanceFollowRedirects = false

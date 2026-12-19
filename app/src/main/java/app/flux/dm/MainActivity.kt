@@ -1,12 +1,11 @@
 package app.flux.dm
 
 import android.app.Activity
-import android.app.DownloadManager
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -148,22 +147,19 @@ class MainActivity : Activity() {
     }
 
     private fun enqueueDownload(download: DownloadSpec) {
-        val request = DownloadManager.Request(Uri.parse(download.url)).apply {
-            setTitle(download.fileName)
-            setDescription(download.mimeType ?: "Download")
-            download.mimeType?.let { setMimeType(it) }
-            download.userAgent?.takeIf { it.isNotBlank() }?.let { addRequestHeader("User-Agent", it) }
-            download.cookies?.takeIf { it.isNotBlank() }?.let { addRequestHeader("Cookie", it) }
-            download.referer?.let { addRequestHeader("Referer", it) }
-            setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, download.fileName)
+        val intent = Intent(this, DownloadService::class.java).apply {
+            putExtra(DownloadService.EXTRA_URL, download.url)
+            putExtra(DownloadService.EXTRA_NAME, download.fileName)
+            putExtra(DownloadService.EXTRA_USER_AGENT, download.userAgent)
+            putExtra(DownloadService.EXTRA_MIME, download.mimeType)
+            putExtra(DownloadService.EXTRA_COOKIE, download.cookies)
+            putExtra(DownloadService.EXTRA_REFERER, download.referer)
         }
         try {
-            val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
-            manager.enqueue(request)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
             Toast.makeText(this, "Download started: ${download.fileName}", Toast.LENGTH_SHORT).show()
         } catch (error: RuntimeException) {
-            Toast.makeText(this, "Could not start download: ${error.message ?: "download manager error"}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Could not start download: ${error.message ?: "download service error"}", Toast.LENGTH_LONG).show()
         }
     }
 

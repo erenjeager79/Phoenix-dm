@@ -1,0 +1,185 @@
+package app.flux.dm
+
+import android.app.DownloadManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.IBinder
+import android.provider.MediaStore
+import app.flux.dm.download.HttpRangeProbe
+import app.flux.dm.download.SegmentedHttpDownloader
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.Executors
+
+/** User-initiated download worker. Uses range transfer when safe; otherwise delegates to DownloadManager. */
+class DownloadService : Service() {
+    private val executor = Executors.newCachedThreadPool()
+    private val lock = Any()
+    private var activeJobs = 0
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val request = intent
+        val url = request?.getStringExtra(EXTRA_URL)
+        val name = request?.getStringExtra(EXTRA_NAME)
+        if (request == null || url.isNullOrBlank() || name.isNullOrBlank()) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        startForeground(NOTIFICATION_ID, buildNotification("Starting $name"))
+        synchronized(lock) { activeJobs++ }
+        executor.execute {
+            try {
+                download(url, name, request.getStringExtra(EXTRA_USER_AGENT), request.getStringExtra(EXTRA_MIME),
+                    request.getStringExtra(EXTRA_COOKIE), request.getStringExtra(EXTRA_REFERER))
+            } catch (error: Exception) {
+                postCompletion("Download failed: ${error.message ?: "network or storage error"}")
+            } finally {
+                synchronized(lock) {
+                    activeJobs--
+                    if (activeJobs == 0) stopSelf()
+                }
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun download(url: String, name: String, userAgent: String?, mimeType: String?, cookie: String?, referer: String?) {
+        // Cookies/referrers are intentionally left to DownloadManager: the segmented engine currently
+        // sends only the non-sensitive User-Agent header and never forwards session secrets to redirects.
+        if (!cookie.isNullOrBlank() || !referer.isNullOrBlank()) {
+            enqueueSystemDownload(url, name, userAgent, mimeType, cookie, referer)
+            postCompletion("Downloading via Android: $name")
+            return
+        }
+        val headers = userAgent?.takeIf { it.isNotBlank() }?.let { mapOf("User-Agent" to it) } ?: emptyMap()
+        val probe = try {
+            HttpRangeProbe().probe(url, headers)
+        } catch (_: Exception) {
+            enqueueSystemDownload(url, name, userAgent, mimeType, cookie, referer)
+            postCompletion("Downloading via Android: $name")
+            return
+        }
+        if (!probe.safeToSegment) {
+            enqueueSystemDownload(url, name, userAgent, mimeType, cookie, referer)
+            postCompletion("Downloading via Android: $name")
+            return
+        }
+        val staging = File(cacheDir, "${System.nanoTime()}-$name.part")
+        try {
+            SegmentedHttpDownloader().download(url, staging, DEFAULT_WORKERS, headers)
+        } catch (_: Exception) {
+            staging.delete()
+            enqueueSystemDownload(url, name, userAgent, mimeType, cookie, referer)
+            postCompletion("Downloading via Android: $name")
+            return
+        }
+        try {
+            publish(staging, name, mimeType)
+            postCompletion("Downloaded $name")
+        } finally {
+            staging.delete()
+        }
+    }
+
+    private fun enqueueSystemDownload(url: String, name: String, userAgent: String?, mimeType: String?, cookie: String?, referer: String?) {
+        val request = DownloadManager.Request(Uri.parse(url)).apply {
+            setTitle(name)
+            setDescription(mimeType ?: "Download")
+            mimeType?.let { setMimeType(it) }
+            userAgent?.takeIf { it.isNotBlank() }?.let { addRequestHeader("User-Agent", it) }
+            cookie?.takeIf { it.isNotBlank() }?.let { addRequestHeader("Cookie", it) }
+            referer?.let { addRequestHeader("Referer", it) }
+            setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+        }
+        (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+    }
+
+    private fun publish(file: File, name: String, mimeType: String?) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.MIME_TYPE, mimeType ?: "application/octet-stream")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("Could not create the Downloads entry")
+            try {
+                contentResolver.openOutputStream(uri)?.use { output -> file.inputStream().use { it.copyTo(output) } }
+                    ?: throw IOException("Could not open the Downloads destination")
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                contentResolver.update(uri, values, null, null)
+            } catch (error: Exception) {
+                contentResolver.delete(uri, null, null)
+                throw error
+            }
+        } else {
+            val directory = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            if (!directory.exists() && !directory.mkdirs()) throw IOException("Could not create Downloads directory")
+            file.copyTo(File(directory, name), overwrite = false)
+        }
+    }
+
+    private fun postCompletion(message: String) {
+        val notification = buildNotification(message).apply { flags = flags or Notification.FLAG_AUTO_CANCEL }
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, notification)
+    }
+
+    private fun buildNotification(text: String): Notification {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        return builder.setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("FLUX download")
+            .setContentText(text)
+            .setOngoing(text.startsWith("Starting "))
+            .build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Downloads", NotificationManager.IMPORTANCE_LOW))
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopSelf(startId)
+    }
+
+    override fun onDestroy() {
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_URL = "download.url"
+        const val EXTRA_NAME = "download.name"
+        const val EXTRA_USER_AGENT = "download.user_agent"
+        const val EXTRA_MIME = "download.mime"
+        const val EXTRA_COOKIE = "download.cookie"
+        const val EXTRA_REFERER = "download.referer"
+        private const val CHANNEL_ID = "flux_downloads"
+        private const val NOTIFICATION_ID = 4821
+        private const val DEFAULT_WORKERS = 4
+    }
+}

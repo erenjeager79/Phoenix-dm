@@ -34,13 +34,18 @@ class SegmentedHttpDownloader(
             ?: throw IOException("Only HTTP and HTTPS URLs can be downloaded")
     }
 ) {
-    fun download(url: String, stagingFile: File, requestedWorkers: Int): SegmentedDownloadResult {
+    fun download(
+        url: String,
+        stagingFile: File,
+        requestedWorkers: Int,
+        requestHeaders: Map<String, String> = emptyMap()
+    ): SegmentedDownloadResult {
         require(requestedWorkers in 1..ByteRangePlanner.MAX_WORKERS) {
             "Worker count must be between 1 and ${ByteRangePlanner.MAX_WORKERS}"
         }
         require(!stagingFile.exists()) { "Staging file already exists" }
 
-        val probe = rangeProbe.probe(url)
+        val probe = rangeProbe.probe(url, requestHeaders)
         if (!probe.safeToSegment) {
             throw IOException("Server response is not safe for segmented downloading; use single-stream fallback")
         }
@@ -62,7 +67,7 @@ class SegmentedHttpDownloader(
                 val completion: CompletionService<Unit> = ExecutorCompletionService(executor)
                 ranges.forEach { range ->
                     completion.submit {
-                        downloadRange(finalUrl, range, totalBytes, probe, output.channel, activeConnections)
+                        downloadRange(finalUrl, range, totalBytes, probe, output.channel, activeConnections, requestHeaders)
                     }
                 }
                 try {
@@ -99,7 +104,8 @@ class SegmentedHttpDownloader(
         totalBytes: Long,
         probe: RangeProbeResult,
         channel: FileChannel,
-        activeConnections: MutableSet<HttpURLConnection>
+        activeConnections: MutableSet<HttpURLConnection>,
+        requestHeaders: Map<String, String>
     ) {
         val connection = connectionFactory(url)
         activeConnections.add(connection)
@@ -107,6 +113,7 @@ class SegmentedHttpDownloader(
             connection.requestMethod = "GET"
             connection.setRequestProperty("Range", "bytes=${range.startInclusive}-${range.endInclusive}")
             connection.setRequestProperty("Accept-Encoding", "identity")
+            requestHeaders.forEach { (name, value) -> connection.setRequestProperty(name, value) }
             val validator = probe.strongETag ?: probe.lastModified
                 ?: throw IOException("A stable resource validator is required")
             connection.setRequestProperty("If-Range", validator)
