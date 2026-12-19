@@ -77,7 +77,8 @@ class HttpRangeProbeTest {
         )
         val emptyBody = probeWith(
             HttpURLConnection.HTTP_PARTIAL,
-            mapOf("Content-Range" to "bytes 0-0/10", "Content-Length" to "1")
+            mapOf("Content-Range" to "bytes 0-0/10", "Content-Length" to "1"),
+            body = byteArrayOf()
         )
 
         assertEquals(RangeProbeFailure.NON_IDENTITY_CONTENT_ENCODING, encoded.failure)

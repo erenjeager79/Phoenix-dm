@@ -4,7 +4,8 @@ Updated: 2026-12-19
 
 ## Blockers
 
-- **Local build and device installation are unverified.** The debug APK builds successfully in GitHub Actions and is uploaded as the `flux-debug-apk` artifact (14-day retention). This sandbox cannot download the artifact from GitHub's external artifact storage host, and no Android device is available here for installation verification.
+- **Current range-probe changes need a passing CI run.** The last build ran 15 unit tests; one failed because the empty-body test fixture accidentally used the helper's default one-byte body. The fixture is corrected, pending a rerun. An earlier APK including basic DownloadManager handling built successfully, but it does not include this range-probe code.
+- **Device installation is unverified.** No Android device is available here for runtime verification; this sandbox also cannot download artifacts from GitHub's external artifact storage host.
 - **Intermittent dependency throttling:** one push-triggered build received HTTP 429 responses from Maven Central while fetching Gradle plugin dependencies. The same source commit built and uploaded the APK successfully in the PR-triggered run `50483059182`. Branch pushes now rely on the PR workflow instead of launching duplicate builds; `main` pushes still build.
 
 ## Defect record: Java/Kotlin target mismatch
@@ -15,6 +16,15 @@ Updated: 2026-12-19
 - **Correction:** Set both Java compatibility values to `JavaVersion.VERSION_17` to match Kotlin.
 - **Regression check:** `:app:assembleDebug` passed in GitHub Actions run `50481829912`; the debug APK artifact was uploaded.
 - **Prevention:** Keep Java and Kotlin bytecode targets synchronized when editing compiler configuration.
+
+## Defect record: empty-body probe test fixture
+
+- **Symptom:** `HttpRangeProbeTest.rejectsEncodedOrEmptyRangeBodies` failed on the empty-response assertion.
+- **Component:** `HttpRangeProbeTest.probeWith` fixture invocation.
+- **Verified root cause:** The helper defaults to `byteArrayOf(1)`; the test omitted the `body` argument, so it supplied a one-byte body while expecting an empty response.
+- **Correction:** Pass `body = byteArrayOf()` explicitly in the empty-body case.
+- **Regression check:** `:app:testDebugUnitTest` pending CI rerun.
+- **Prevention:** Keep mock response-body setup explicit in negative-path tests.
 
 ## Defect record: unresolved Kotlin Android property references
 
@@ -35,4 +45,4 @@ Updated: 2026-12-19
 - Authorized media detection is inherently limited for encrypted, DRM-protected, inaccessible, or page-script-generated streams; do not bypass access controls.
 - Adblock native libraries and filter lists have update, licensing, ABI, APK-size, and security implications not yet audited.
 
-The initial browser shell has known build defects documented above; the APK remains unverified. The requested download-manager functionality is not implemented.
+The basic system DownloadManager path is implemented and was included in a successful APK build. The newer range-probe change is not yet connected to real transfers, and its corrected unit test awaits CI verification.
