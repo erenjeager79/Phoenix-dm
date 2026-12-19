@@ -4,7 +4,7 @@ Updated: 2026-12-19
 
 ## Blockers
 
-- **Debug build is not yet verified.** An initial Kotlin/WebView app shell, Gradle build files, and a GitHub Actions build workflow now exist. `java -version` reports `java: command not found`; `gradle --version` reports `gradle: command not found`. Compilation, APK assembly, installation, and device/runtime checks are UNVERIFIED until CI and device testing succeed.
+- **Debug APK build currently fails in CI.** The initial Kotlin/WebView shell and Gradle workflow are present. GitHub Actions successfully provisions JDK, Android SDK, and Gradle, but `:app:assembleDebug` exits with code 1 on repeated runs. The job annotations available here do not include Gradle's underlying error output, so the root cause is UNVERIFIED and must be obtained from the full action logs before changing build configuration. No APK has been produced. Local builds and device validation are also unavailable because this workspace has no Java or Gradle installation.
 - **Core requested product features are absent.** There is no download engine, persisted transfer queue, segmented/resumable transfer, media detector, ad/tracker filter, or download storage/export implementation.
 
 ## Risks to track during implementation
