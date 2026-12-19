@@ -1,6 +1,7 @@
 package app.flux.dm
 
 import android.app.Activity
+import android.app.DownloadManager
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
@@ -49,7 +50,8 @@ class DownloadsActivity : Activity() {
             return
         }
         records.forEach { record ->
-            val status = if (record.status == "Downloading") "${record.status} · ${record.progress}%" else record.status
+            val displayed = record.downloadManagerId?.let { runCatching { querySystemDownload(it) }.getOrNull() }
+            val status = displayed?.first ?: if (record.status == "Downloading") "${record.status} · ${record.progress}%" else record.status
             val date = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(record.updatedAt))
             list.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -57,6 +59,14 @@ class DownloadsActivity : Activity() {
                 addView(TextView(context).apply { text = record.name; textSize = 17f })
                 addView(TextView(context).apply { text = status; textSize = 14f })
                 addView(TextView(context).apply { text = date; textSize = 12f })
+                if (record.downloadManagerId != null) {
+                    addView(Button(context).apply {
+                        text = "Open Android Downloads"
+                        setOnClickListener {
+                            runCatching { startActivity(android.content.Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+                        }
+                    })
+                }
                 if (record.status == "Downloading") {
                     addView(Button(context).apply {
                         text = "Cancel"
@@ -71,6 +81,32 @@ class DownloadsActivity : Activity() {
                     })
                 }
             })
+        }
+    }
+
+    private fun querySystemDownload(id: Long): Pair<String, Int>? {
+        val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+        return manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
+            if (!cursor.moveToFirst()) return@use "System download record unavailable" to 0
+            val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+            val received = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+            val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+            val percent = if (total > 0L) ((received.toDouble() / total) * 100).toInt().coerceIn(0, 100) else 0
+            val label = when (status) {
+                DownloadManager.STATUS_PENDING -> "Queued by Android DownloadManager"
+                DownloadManager.STATUS_RUNNING -> if (total > 0L) "Downloading · $percent%" else "Downloading · ${received} bytes"
+                DownloadManager.STATUS_PAUSED -> when (reason) {
+                    DownloadManager.PAUSED_WAITING_FOR_NETWORK -> "Paused: Android is waiting for network"
+                    DownloadManager.PAUSED_QUEUED_FOR_WIFI -> "Paused: Android is waiting for Wi-Fi"
+                    DownloadManager.PAUSED_WAITING_TO_RETRY -> "Paused: Android will retry"
+                    else -> "Paused by Android (reason $reason)"
+                }
+                DownloadManager.STATUS_SUCCESSFUL -> "Completed"
+                DownloadManager.STATUS_FAILED -> "Failed in Android DownloadManager (reason $reason)"
+                else -> "Android download status unavailable"
+            }
+            label to percent
         }
     }
 

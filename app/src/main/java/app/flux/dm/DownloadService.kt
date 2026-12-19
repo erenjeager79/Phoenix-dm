@@ -147,8 +147,10 @@ class DownloadService : Service() {
             setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
         }
-        (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
-        DownloadHistory.update(this, historyId, name, "Handed off to Android DownloadManager")
+        val managerId = (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+        DownloadHistory.update(
+            this, historyId, name, "Handed off to Android DownloadManager", downloadManagerId = managerId
+        )
     }
 
     private fun publish(file: File, name: String, mimeType: String?) {

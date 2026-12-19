@@ -15,13 +15,25 @@ object DownloadHistory {
         val name: String,
         val status: String,
         val progress: Int,
-        val updatedAt: Long
+        val updatedAt: Long,
+        val downloadManagerId: Long? = null
     )
 
     @Synchronized
-    fun update(context: Context, id: String, name: String, status: String, progress: Int = 0) {
+    fun update(
+        context: Context,
+        id: String,
+        name: String,
+        status: String,
+        progress: Int = 0,
+        downloadManagerId: Long? = null
+    ) {
+        val previous = read(context).firstOrNull { it.id == id }
         val records = read(context).filterNot { it.id == id }.toMutableList()
-        records.add(0, Record(id, name, status, progress.coerceIn(0, 100), System.currentTimeMillis()))
+        records.add(0, Record(
+            id, name, status, progress.coerceIn(0, 100), System.currentTimeMillis(),
+            downloadManagerId ?: previous?.downloadManagerId
+        ))
         val json = JSONArray()
         records.take(MAX_RECORDS).forEach { record ->
             json.put(JSONObject().apply {
@@ -30,6 +42,7 @@ object DownloadHistory {
                 put("status", record.status)
                 put("progress", record.progress)
                 put("updatedAt", record.updatedAt)
+                put("downloadManagerId", record.downloadManagerId ?: JSONObject.NULL)
             })
         }
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
@@ -46,7 +59,8 @@ object DownloadHistory {
                 val item = json.optJSONObject(index) ?: return@mapNotNull null
                 Record(
                     item.optString("id"), item.optString("name"), item.optString("status"),
-                    item.optInt("progress").coerceIn(0, 100), item.optLong("updatedAt")
+                    item.optInt("progress").coerceIn(0, 100), item.optLong("updatedAt"),
+                    if (item.isNull("downloadManagerId")) null else item.optLong("downloadManagerId")
                 )
             }
         }.getOrDefault(emptyList())
