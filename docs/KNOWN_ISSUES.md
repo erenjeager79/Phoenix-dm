@@ -4,7 +4,7 @@ Updated: 2026-12-19
 
 ## Blockers
 
-- **Debug APK build has not yet passed CI.** The initial Kotlin/WebView shell and Gradle workflow are present. The supplied Actions log identifies inconsistent Java/Kotlin JVM targets (`compileDebugJavaWithJavac` at 1.8 versus `compileDebugKotlin` at 17). Java compile source/target compatibility has now been set to 17 to match Kotlin; the fix is pending CI verification. No APK has yet been produced. Local builds and device validation are unavailable because this workspace has no Java or Gradle installation.
+- **Debug APK build has not yet passed CI.** The Java/Kotlin target mismatch was corrected, and the next CI run progressed to Kotlin source compilation. That run exposed unresolved references in the browser shell (`singleLine`, `visibility`, and `progress` accessors). Those calls have now been changed to explicit Android setter methods; the correction is pending CI verification. No APK has yet been produced. Local builds and device validation are unavailable because this workspace has no Java or Gradle installation.
 
 ## Defect record: Java/Kotlin target mismatch
 
@@ -14,6 +14,16 @@ Updated: 2026-12-19
 - **Correction:** Set both Java compatibility values to `JavaVersion.VERSION_17` to match Kotlin.
 - **Regression check:** `:app:assembleDebug` in the Android GitHub Actions workflow must complete and upload the APK; status pending.
 - **Prevention:** Keep Java and Kotlin bytecode targets synchronized when editing compiler configuration.
+
+## Defect record: unresolved Kotlin Android property references
+
+- **Symptom:** `compileDebugKotlin` reported unresolved references for `singleLine`, `visibility`, and `progress` assignments in the Activity.
+- **Component:** `MainActivity.kt` address field and WebView loading indicator.
+- **Verified cause:** The compiler rejected the Java-platform property shorthand at these call sites (notably `singleLine`, which has a setter but no matching getter). The failing log confirms all four exact source locations.
+- **Correction:** Use the explicit Android methods `setSingleLine`, `setVisibility`, and `setProgress` rather than Kotlin property syntax at those sites.
+- **Regression check:** CI `:app:assembleDebug`; pending.
+- **Prevention:** Prefer explicit framework methods when a Kotlin synthetic property is not clearly supported by the Android Java API.
+
 - **Core requested product features are absent.** There is no download engine, persisted transfer queue, segmented/resumable transfer, media detector, ad/tracker filter, or download storage/export implementation.
 
 ## Risks to track during implementation

@@ -35,7 +35,7 @@ class MainActivity : Activity() {
         }
         address = EditText(this).apply {
             hint = "Search or enter address"
-            singleLine = true
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_GO
             setSelectAllOnFocus(true)
             textSize = 15f
@@ -50,7 +50,7 @@ class MainActivity : Activity() {
 
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
-            visibility = ProgressBar.GONE
+            setVisibility(ProgressBar.GONE)
         }
         root.addView(progress, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)))
 
@@ -64,13 +64,13 @@ class MainActivity : Activity() {
                     if (url != null) address.setText(url)
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    progress.visibility = ProgressBar.GONE
+                    progress.setVisibility(ProgressBar.GONE)
                 }
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    progress.progress = newProgress
-                    progress.visibility = if (newProgress in 1..99) ProgressBar.VISIBLE else ProgressBar.GONE
+                    progress.setProgress(newProgress)
+                    progress.setVisibility(if (newProgress in 1..99) ProgressBar.VISIBLE else ProgressBar.GONE)
                 }
             }
         }
