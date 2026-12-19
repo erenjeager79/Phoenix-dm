@@ -57,6 +57,19 @@ class DownloadsActivity : Activity() {
                 addView(TextView(context).apply { text = record.name; textSize = 17f })
                 addView(TextView(context).apply { text = status; textSize = 14f })
                 addView(TextView(context).apply { text = date; textSize = 12f })
+                if (record.status == "Downloading") {
+                    addView(Button(context).apply {
+                        text = "Cancel"
+                        setOnClickListener {
+                            val cancel = android.content.Intent(this@DownloadsActivity, DownloadService::class.java).apply {
+                                action = DownloadService.ACTION_CANCEL
+                                putExtra(DownloadService.EXTRA_ID, record.id)
+                            }
+                            startService(cancel)
+                            list.postDelayed({ refresh() }, 300)
+                        }
+                    })
+                }
             })
         }
     }

@@ -16,13 +16,17 @@ import app.flux.dm.download.HttpRangeProbe
 import app.flux.dm.download.SegmentedHttpDownloader
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
 
 /** User-initiated download worker. Uses range transfer when safe; otherwise delegates to DownloadManager. */
 class DownloadService : Service() {
     private val executor = Executors.newSingleThreadExecutor()
     private val lock = Any()
+    private val jobs = ConcurrentHashMap<String, FutureTask<Unit>>()
     private var activeJobs = 0
+    @Volatile private var currentHistoryId: String? = null
     @Volatile private var lastNotifiedPercent = -1
 
     override fun onCreate() {
@@ -31,6 +35,10 @@ class DownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_CANCEL) {
+            cancelDownload(intent.getStringExtra(EXTRA_ID))
+            return START_NOT_STICKY
+        }
         val request = intent
         val url = request?.getStringExtra(EXTRA_URL)
         val name = request?.getStringExtra(EXTRA_NAME)
@@ -41,23 +49,42 @@ class DownloadService : Service() {
         }
         startForeground(NOTIFICATION_ID, buildNotification("Starting $name"))
         synchronized(lock) { activeJobs++ }
-        executor.execute {
+        val task = FutureTask<Unit> {
+            currentHistoryId = historyId
             try {
                 lastNotifiedPercent = -1
                 DownloadHistory.update(this@DownloadService, historyId, name, "Starting")
                 download(historyId, url, name, request.getStringExtra(EXTRA_USER_AGENT), request.getStringExtra(EXTRA_MIME),
                     request.getStringExtra(EXTRA_COOKIE), request.getStringExtra(EXTRA_REFERER))
             } catch (error: Exception) {
-                DownloadHistory.update(this@DownloadService, historyId, name, "Failed")
-                postCompletion("Download failed: ${error.message ?: "network or storage error"}")
+                val cancelled = Thread.currentThread().isInterrupted || error.message == "Download canceled"
+                val status = if (cancelled) "Canceled" else "Failed"
+                DownloadHistory.update(this@DownloadService, historyId, name, status)
+                postCompletion("$status: $name")
             } finally {
+                currentHistoryId = null
+                jobs.remove(historyId)
                 synchronized(lock) {
                     activeJobs--
                     if (activeJobs == 0) stopSelf()
                 }
             }
+            Unit
         }
+        jobs[historyId] = task
+        executor.execute(task)
         return START_NOT_STICKY
+    }
+
+    private fun cancelDownload(historyId: String?) {
+        val id = historyId ?: return
+        if (currentHistoryId != id) return // queued/system-managed jobs are not cancellable here
+        val task = jobs[id] ?: return
+        if (task.cancel(true)) {
+            val record = DownloadHistory.read(this).firstOrNull { it.id == id } ?: return
+            DownloadHistory.update(this, id, record.name, "Canceled", record.progress)
+            postCompletion("Canceled: ${record.name}")
+        }
     }
 
     private fun download(historyId: String, url: String, name: String, userAgent: String?, mimeType: String?, cookie: String?, referer: String?) {
@@ -71,11 +98,13 @@ class DownloadService : Service() {
         val headers = userAgent?.takeIf { it.isNotBlank() }?.let { mapOf("User-Agent" to it) } ?: emptyMap()
         val probe = try {
             HttpRangeProbe().probe(url, headers)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (Thread.currentThread().isInterrupted) throw IOException("Download canceled", error)
             enqueueSystemDownload(historyId, url, name, userAgent, mimeType, cookie, referer)
             postCompletion("Downloading via Android: $name")
             return
         }
+        if (Thread.currentThread().isInterrupted) throw IOException("Download canceled")
         if (!probe.safeToSegment) {
             enqueueSystemDownload(historyId, url, name, userAgent, mimeType, cookie, referer)
             postCompletion("Downloading via Android: $name")
@@ -91,8 +120,9 @@ class DownloadService : Service() {
                     updateProgress(name, percent)
                 }
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             staging.delete()
+            if (Thread.currentThread().isInterrupted) throw IOException("Download canceled", error)
             enqueueSystemDownload(historyId, url, name, userAgent, mimeType, cookie, referer)
             postCompletion("Downloading via Android: $name")
             return
@@ -192,6 +222,7 @@ class DownloadService : Service() {
     }
 
     companion object {
+        const val ACTION_CANCEL = "app.flux.dm.action.CANCEL_DOWNLOAD"
         const val EXTRA_URL = "download.url"
         const val EXTRA_NAME = "download.name"
         const val EXTRA_USER_AGENT = "download.user_agent"
