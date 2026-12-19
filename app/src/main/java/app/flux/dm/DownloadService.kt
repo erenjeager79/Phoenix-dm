@@ -142,7 +142,10 @@ class DownloadService : Service() {
             staging.delete()
             if (Thread.currentThread().isInterrupted) throw IOException("Download canceled", error)
             enqueueSystemDownload(historyId, url, name, userAgent, mimeType, cookie, referer, allowMetered)
-            postCompletion("Downloading via Android: $name")
+            val message = if (!allowMetered && activeNetworkIsMetered() == true) {
+                "Waiting for an unmetered network: $name"
+            } else "Downloading via Android: $name"
+            postCompletion(message)
             return
         }
         try {
