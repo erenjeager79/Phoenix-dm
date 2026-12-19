@@ -1,0 +1,65 @@
+package app.flux.dm
+
+import android.app.Activity
+import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import java.text.DateFormat
+import java.util.Date
+
+/** Simple on-device view of recent FLUX download jobs. */
+class DownloadsActivity : Activity() {
+    private lateinit var list: LinearLayout
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(this).apply { text = "Downloads"; textSize = 22f },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(Button(this).apply { text = "Refresh"; setOnClickListener { refresh() } })
+        root.addView(header)
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(ScrollView(this).apply { addView(list) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
+        refresh()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::list.isInitialized) refresh()
+    }
+
+    private fun refresh() {
+        list.removeAllViews()
+        val records = DownloadHistory.read(this)
+        if (records.isEmpty()) {
+            list.addView(TextView(this).apply { text = "No downloads yet."; textSize = 16f; setPadding(0, dp(20), 0, 0) })
+            return
+        }
+        records.forEach { record ->
+            val status = if (record.status == "Downloading") "${record.status} · ${record.progress}%" else record.status
+            val date = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(record.updatedAt))
+            list.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(14), 0, dp(14))
+                addView(TextView(context).apply { text = record.name; textSize = 17f })
+                addView(TextView(context).apply { text = status; textSize = 14f })
+                addView(TextView(context).apply { text = date; textSize = 12f })
+            })
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+}

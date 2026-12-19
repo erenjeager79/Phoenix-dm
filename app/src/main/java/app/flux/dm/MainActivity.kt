@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Toast
 import java.net.URLEncoder
+import java.util.UUID
 
 /** Browser shell using Android DownloadManager for basic HTTP(S) downloads. */
 class MainActivity : Activity() {
@@ -52,6 +53,10 @@ class MainActivity : Activity() {
             setOnClickListener { navigate(address.text.toString()) }
         }
         toolbar.addView(go)
+        toolbar.addView(Button(this).apply {
+            text = "Downloads"
+            setOnClickListener { startActivity(Intent(this@MainActivity, DownloadsActivity::class.java)) }
+        })
         root.addView(toolbar)
 
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -154,6 +159,7 @@ class MainActivity : Activity() {
             putExtra(DownloadService.EXTRA_MIME, download.mimeType)
             putExtra(DownloadService.EXTRA_COOKIE, download.cookies)
             putExtra(DownloadService.EXTRA_REFERER, download.referer)
+            putExtra(DownloadService.EXTRA_ID, UUID.randomUUID().toString())
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)

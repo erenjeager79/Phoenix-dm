@@ -34,6 +34,7 @@ class DownloadService : Service() {
         val request = intent
         val url = request?.getStringExtra(EXTRA_URL)
         val name = request?.getStringExtra(EXTRA_NAME)
+        val historyId = request?.getStringExtra(EXTRA_ID) ?: "$startId-${System.nanoTime()}"
         if (request == null || url.isNullOrBlank() || name.isNullOrBlank()) {
             stopSelf(startId)
             return START_NOT_STICKY
@@ -43,9 +44,11 @@ class DownloadService : Service() {
         executor.execute {
             try {
                 lastNotifiedPercent = -1
-                download(url, name, request.getStringExtra(EXTRA_USER_AGENT), request.getStringExtra(EXTRA_MIME),
+                DownloadHistory.update(this@DownloadService, historyId, name, "Starting")
+                download(historyId, url, name, request.getStringExtra(EXTRA_USER_AGENT), request.getStringExtra(EXTRA_MIME),
                     request.getStringExtra(EXTRA_COOKIE), request.getStringExtra(EXTRA_REFERER))
             } catch (error: Exception) {
+                DownloadHistory.update(this@DownloadService, historyId, name, "Failed")
                 postCompletion("Download failed: ${error.message ?: "network or storage error"}")
             } finally {
                 synchronized(lock) {
@@ -57,11 +60,11 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun download(url: String, name: String, userAgent: String?, mimeType: String?, cookie: String?, referer: String?) {
+    private fun download(historyId: String, url: String, name: String, userAgent: String?, mimeType: String?, cookie: String?, referer: String?) {
         // Cookies/referrers are intentionally left to DownloadManager: the segmented engine currently
         // sends only the non-sensitive User-Agent header and never forwards session secrets to redirects.
         if (!cookie.isNullOrBlank() || !referer.isNullOrBlank()) {
-            enqueueSystemDownload(url, name, userAgent, mimeType, cookie, referer)
+            enqueueSystemDownload(historyId, url, name, userAgent, mimeType, cookie, referer)
             postCompletion("Downloading via Android: $name")
             return
         }
@@ -69,39 +72,41 @@ class DownloadService : Service() {
         val probe = try {
             HttpRangeProbe().probe(url, headers)
         } catch (_: Exception) {
-            enqueueSystemDownload(url, name, userAgent, mimeType, cookie, referer)
+            enqueueSystemDownload(historyId, url, name, userAgent, mimeType, cookie, referer)
             postCompletion("Downloading via Android: $name")
             return
         }
         if (!probe.safeToSegment) {
-            enqueueSystemDownload(url, name, userAgent, mimeType, cookie, referer)
+            enqueueSystemDownload(historyId, url, name, userAgent, mimeType, cookie, referer)
             postCompletion("Downloading via Android: $name")
             return
         }
         val staging = File(cacheDir, "${System.nanoTime()}-$name.part")
         try {
             SegmentedHttpDownloader().download(url, staging, DEFAULT_WORKERS, headers) { downloaded, total ->
-                val percent = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                val percent = ((downloaded.toDouble() / total.toDouble()) * 100).toInt().coerceIn(0, 100)
                 if (percent != lastNotifiedPercent) {
                     lastNotifiedPercent = percent
+                    DownloadHistory.update(this@DownloadService, historyId, name, "Downloading", percent)
                     updateProgress(name, percent)
                 }
             }
         } catch (_: Exception) {
             staging.delete()
-            enqueueSystemDownload(url, name, userAgent, mimeType, cookie, referer)
+            enqueueSystemDownload(historyId, url, name, userAgent, mimeType, cookie, referer)
             postCompletion("Downloading via Android: $name")
             return
         }
         try {
             publish(staging, name, mimeType)
+            DownloadHistory.update(this, historyId, name, "Completed", 100)
             postCompletion("Downloaded $name")
         } finally {
             staging.delete()
         }
     }
 
-    private fun enqueueSystemDownload(url: String, name: String, userAgent: String?, mimeType: String?, cookie: String?, referer: String?) {
+    private fun enqueueSystemDownload(historyId: String, url: String, name: String, userAgent: String?, mimeType: String?, cookie: String?, referer: String?) {
         val request = DownloadManager.Request(Uri.parse(url)).apply {
             setTitle(name)
             setDescription(mimeType ?: "Download")
@@ -113,6 +118,7 @@ class DownloadService : Service() {
             setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
         }
         (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+        DownloadHistory.update(this, historyId, name, "Handed off to Android DownloadManager")
     }
 
     private fun publish(file: File, name: String, mimeType: String?) {
@@ -192,6 +198,7 @@ class DownloadService : Service() {
         const val EXTRA_MIME = "download.mime"
         const val EXTRA_COOKIE = "download.cookie"
         const val EXTRA_REFERER = "download.referer"
+        const val EXTRA_ID = "download.id"
         private const val CHANNEL_ID = "flux_downloads"
         private const val NOTIFICATION_ID = 4821
         private const val DEFAULT_WORKERS = 4
