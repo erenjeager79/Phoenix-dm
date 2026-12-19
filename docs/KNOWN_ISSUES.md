@@ -4,8 +4,7 @@ Updated: 2026-12-19
 
 ## Blockers
 
-- **Current range-probe changes need a passing CI run.** The last build ran 15 unit tests; one failed because the empty-body test fixture accidentally used the helper's default one-byte body. The fixture is corrected, pending a rerun. An earlier APK including basic DownloadManager handling built successfully, but it does not include this range-probe code.
-- **Device installation is unverified.** No Android device is available here for runtime verification; this sandbox also cannot download artifacts from GitHub's external artifact storage host.
+- **Device installation and live-server probing are unverified.** The corrected range-probe test suite and debug APK now pass in GitHub Actions run `50487299574`, which uploaded the current `flux-debug-apk` artifact. No Android device or real HTTP test server is available here for runtime verification; this sandbox also cannot download artifacts from GitHub's external artifact storage host.
 - **Intermittent dependency throttling:** one push-triggered build received HTTP 429 responses from Maven Central while fetching Gradle plugin dependencies. The same source commit built and uploaded the APK successfully in the PR-triggered run `50483059182`. Branch pushes now rely on the PR workflow instead of launching duplicate builds; `main` pushes still build.
 
 ## Defect record: Java/Kotlin target mismatch
@@ -23,7 +22,7 @@ Updated: 2026-12-19
 - **Component:** `HttpRangeProbeTest.probeWith` fixture invocation.
 - **Verified root cause:** The helper defaults to `byteArrayOf(1)`; the test omitted the `body` argument, so it supplied a one-byte body while expecting an empty response.
 - **Correction:** Pass `body = byteArrayOf()` explicitly in the empty-body case.
-- **Regression check:** `:app:testDebugUnitTest` pending CI rerun.
+- **Regression check:** All 15 JVM unit tests passed in CI run `50487299574`.
 - **Prevention:** Keep mock response-body setup explicit in negative-path tests.
 
 ## Defect record: unresolved Kotlin Android property references
