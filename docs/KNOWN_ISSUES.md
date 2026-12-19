@@ -4,7 +4,7 @@ Updated: 2026-12-19
 
 ## Blockers
 
-- **Device and production-server verification are unverified.** JVM tests now include a real loopback HTTP server; all 19 prior unit tests and the APK build pass in CI run `50488440254`. No Android device or external production server is available here for runtime/performance verification; this sandbox also cannot download artifacts from GitHub's external artifact storage host.
+- **Device and production-server verification are unverified.** All 21 JVM tests (including real loopback HTTP server coverage) and the APK build pass in CI run `50489056586`, which uploaded the current APK artifact. No Android device or external production server is available here for runtime/performance verification; this sandbox also cannot download artifacts from GitHub's external artifact storage host.
 - **Intermittent dependency throttling:** one push-triggered build received HTTP 429 responses from Maven Central while fetching Gradle plugin dependencies. The same source commit built and uploaded the APK successfully in the PR-triggered run `50483059182`. Branch pushes now rely on the PR workflow instead of launching duplicate builds; `main` pushes still build.
 
 ## Defect record: Java/Kotlin target mismatch
