@@ -24,7 +24,7 @@ These sources establish relevant platform constraints, not a complete dependency
 2. Establish a minimal Android Gradle project and wrapper; verify dependency/toolchain versions and build in a JDK-enabled environment.
 3. Add an application shell and browser navigation with lifecycle-safe WebView ownership.
 4. Implement/test a correct single-stream download and safe destination handling.
-5. The current download-engine groundwork includes a tested pure byte-range planner and strict HTTP range probe. Next add end-to-end network/write-integrity tests, then integrate parallel transfer only after range and validator correctness is demonstrated. Persistence and pause/resume/recovery follow once safe transfer state exists.
+5. The current download-engine groundwork includes a tested byte-range planner, strict HTTP range probe, and a staged parallel writer that validates every response and resource validator. Next add real local HTTP-server and storage-failure tests, then connect the writer to a user-visible queue. Persistence and pause/resume/recovery follow once that integration is safe.
 6. Add observable media candidate detection and downloadable-media UX, with explicit DRM/auth limitations.
 7. Add privacy controls/ad blocking only after selecting and validating a maintainable, legally compatible implementation.
 8. Add background execution appropriate to API level, notifications, and storage/export recovery.
