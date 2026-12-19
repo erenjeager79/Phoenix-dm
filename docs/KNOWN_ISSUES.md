@@ -22,7 +22,7 @@ Updated: 2026-12-19
 - **Component:** `HttpRangeProbeTest.probeWith` fixture invocation.
 - **Verified root cause:** The helper defaults to `byteArrayOf(1)`; the test omitted the `body` argument, so it supplied a one-byte body while expecting an empty response.
 - **Correction:** Pass `body = byteArrayOf()` explicitly in the empty-body case.
-- **Regression check:** All 15 JVM unit tests passed in CI run `50487299574`.
+- **Regression check:** All 15 JVM unit tests passed in CI run `50487535840`.
 - **Prevention:** Keep mock response-body setup explicit in negative-path tests.
 
 ## Defect record: unresolved Kotlin Android property references
