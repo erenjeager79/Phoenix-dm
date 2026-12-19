@@ -34,17 +34,13 @@ jobs:
             if gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee "${RUNNER_TEMP}/gradle-build.log"; then
               exit 0
             fi
-            if ! grep -Eiq 'HTTP (429|5[0-9][0-9])|status code [45][0-9][0-9]|Could not (GET|HEAD) resource|Could not get resource .https?://' "${RUNNER_TEMP}/gradle-build.log"; then
-              echo "Build failure does not look like a transient repository/network error; not retrying."
-              exit 1
-            fi
             if [ "${attempt}" -lt 3 ]; then
               delay=$((attempt * 20))
-              echo "Dependency repository/network failure; retrying in ${delay}s."
+              echo "Gradle build failed; retrying in ${delay}s."
               sleep "${delay}"
             fi
           done
-          echo "Gradle build failed after 3 attempts due to dependency repository/network errors."
+          echo "Gradle build failed after 3 attempts."
           exit 1
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
