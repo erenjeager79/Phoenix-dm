@@ -1,13 +1,19 @@
 package app.flux.dm
 
 import android.app.Activity
+import android.app.DownloadManager
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.URLUtil
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -15,11 +21,12 @@ import android.widget.ProgressBar
 import android.widget.Toast
 import java.net.URLEncoder
 
-/** Minimal browser shell. Downloading, history persistence, and privacy filtering are not implemented yet. */
+/** Browser shell using Android DownloadManager for basic HTTP(S) downloads. */
 class MainActivity : Activity() {
     private lateinit var browser: WebView
     private lateinit var address: EditText
     private lateinit var progress: ProgressBar
+    private var pendingDownload: DownloadSpec? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,6 +80,9 @@ class MainActivity : Activity() {
                     this@MainActivity.progress.setVisibility(if (newProgress in 1..99) ProgressBar.VISIBLE else ProgressBar.GONE)
                 }
             }
+            setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+                startDownload(url, userAgent, contentDisposition, mimeType)
+            }
         }
         address.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
@@ -107,6 +117,72 @@ class MainActivity : Activity() {
         browser.loadUrl(target)
     }
 
+    private fun startDownload(url: String?, userAgent: String?, contentDisposition: String?, mimeType: String?) {
+        if (url.isNullOrBlank()) {
+            Toast.makeText(this, "Download URL is missing", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val uri = runCatching { Uri.parse(url) }.getOrNull()
+        if (uri == null || (uri.scheme != "http" && uri.scheme != "https") || uri.host.isNullOrBlank()) {
+            Toast.makeText(this, "Only HTTP or HTTPS downloads are supported", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val name = safeFileName(URLUtil.guessFileName(url, contentDisposition, mimeType))
+        val download = DownloadSpec(url, name, userAgent, mimeType)
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingDownload = download
+            requestPermissions(
+                arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                REQUEST_STORAGE_PERMISSION
+            )
+            return
+        }
+        enqueueDownload(download)
+    }
+
+    private fun enqueueDownload(download: DownloadSpec) {
+        val request = DownloadManager.Request(Uri.parse(download.url)).apply {
+            setTitle(download.fileName)
+            setDescription(download.mimeType ?: "Download")
+            download.mimeType?.let { setMimeType(it) }
+            download.userAgent?.takeIf { it.isNotBlank() }?.let { addRequestHeader("User-Agent", it) }
+            setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, download.fileName)
+        }
+        try {
+            val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+            manager.enqueue(request)
+            Toast.makeText(this, "Download started: ${download.fileName}", Toast.LENGTH_SHORT).show()
+        } catch (error: RuntimeException) {
+            Toast.makeText(this, "Could not start download: ${error.message ?: "download manager error"}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun safeFileName(candidate: String): String {
+        val cleaned = candidate.map { character ->
+            if (character.isISOControl() || character == '/' || character.code == 92) '_' else character
+        }.joinToString("").trim()
+        if (cleaned.isBlank() || cleaned == "." || cleaned == "..") return "download"
+        return cleaned.take(180)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_STORAGE_PERMISSION) {
+            val download = pendingDownload
+            pendingDownload = null
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && download != null) {
+                enqueueDownload(download)
+            } else {
+                Toast.makeText(this, "Storage permission is required to save this download", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(KEY_ADDRESS, address.text.toString())
         browser.saveState(outState)
@@ -129,7 +205,15 @@ class MainActivity : Activity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+    private data class DownloadSpec(
+        val url: String,
+        val fileName: String,
+        val userAgent: String?,
+        val mimeType: String?
+    )
+
     companion object {
         private const val KEY_ADDRESS = "flux.address"
+        private const val REQUEST_STORAGE_PERMISSION = 2001
     }
 }
