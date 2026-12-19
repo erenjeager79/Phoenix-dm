@@ -129,7 +129,11 @@ class MainActivity : Activity() {
         }
 
         val name = safeFileName(URLUtil.guessFileName(url, contentDisposition, mimeType))
-        val download = DownloadSpec(url, name, userAgent, mimeType)
+        // DownloadManager runs outside the WebView and does not inherit its cookie jar.
+        // Forward the matching site cookies so authenticated/session-bound downloads work.
+        val cookies = android.webkit.CookieManager.getInstance().getCookie(url)
+        val referer = browser.url?.takeIf { runCatching { Uri.parse(it).host == uri.host }.getOrDefault(false) }
+        val download = DownloadSpec(url, name, userAgent, mimeType, cookies, referer)
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
             checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -149,6 +153,8 @@ class MainActivity : Activity() {
             setDescription(download.mimeType ?: "Download")
             download.mimeType?.let { setMimeType(it) }
             download.userAgent?.takeIf { it.isNotBlank() }?.let { addRequestHeader("User-Agent", it) }
+            download.cookies?.takeIf { it.isNotBlank() }?.let { addRequestHeader("Cookie", it) }
+            download.referer?.let { addRequestHeader("Referer", it) }
             setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, download.fileName)
         }
@@ -209,7 +215,9 @@ class MainActivity : Activity() {
         val url: String,
         val fileName: String,
         val userAgent: String?,
-        val mimeType: String?
+        val mimeType: String?,
+        val cookies: String?,
+        val referer: String?
     )
 
     companion object {

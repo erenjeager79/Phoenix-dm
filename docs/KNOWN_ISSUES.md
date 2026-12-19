@@ -34,7 +34,7 @@ Updated: 2026-12-19
 - **Regression check:** CI `:app:assembleDebug` passed in run `50481829912`.
 - **Prevention:** Use explicit setters for setter-only Java APIs and qualify outer Activity members in callbacks nested inside receiver lambdas.
 
-- **Advanced download and browser features remain absent.** Basic WebView download events enqueue through Android's system `DownloadManager` and save to public Downloads. A tested range planner, HTTP probe, and segmented staging writer now exist, with fake-connection and loopback HTTP integration tests; the custom writer is not connected to the app's download path and has not been verified on Android devices. There is no app-managed queue/UI, resume/retry controls, integrity hashing, media sniffer, ad/tracker filter, or custom SAF export/recovery flow. DownloadManager requests do not forward WebView cookies, so authenticated downloads may fail.
+- **Advanced download and browser features remain absent.** Basic WebView download events enqueue through Android's system `DownloadManager` and save to public Downloads. A tested range planner, HTTP probe, and segmented staging writer now exist, with fake-connection and loopback HTTP integration tests; the custom writer is not connected to the app's download path and has not been verified on Android devices. There is no app-managed queue/UI, resume/retry controls, integrity hashing, media sniffer, ad/tracker filter, or custom SAF export/recovery flow. DownloadManager requests now forward the matching WebView cookies and same-host referrer for session-bound downloads, but this has only been compile/build verified—not validated against real authenticated sites or devices.
 
 ## Risks to track during implementation
 
