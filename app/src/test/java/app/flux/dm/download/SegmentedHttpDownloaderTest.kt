@@ -27,17 +27,23 @@ class SegmentedHttpDownloaderTest {
         val workerFactory: (URL) -> HttpURLConnection = { RecordingConnection(it, source, requestLog) }
         val probe = HttpRangeProbe(probeFactory)
         val output = newStagingFile("complete.part")
+        val progress = Collections.synchronizedList(mutableListOf<Long>())
 
         val result = SegmentedHttpDownloader(probe, workerFactory).download(
             "https://example.test/file",
             output,
-            requestedWorkers = 4
+            requestedWorkers = 4,
+            onProgress = { downloaded, total ->
+                assertEquals(source.size.toLong(), total)
+                progress.add(downloaded)
+            }
         )
 
         assertEquals(source.size.toLong(), result.totalBytes)
         assertEquals(4, result.workerCount)
         assertEquals("https://example.test/file", result.finalUrl)
         assertArrayEquals(source, output.readBytes())
+        assertEquals(source.size.toLong(), progress.last())
         assertEquals(5, requestLog.size) // one validation probe plus four workers
         assertEquals(1, requestLog.count { it.first == "bytes=0-0" && it.second == null })
         assertEquals(4, requestLog.count { it.second == "\"revision-1\"" })

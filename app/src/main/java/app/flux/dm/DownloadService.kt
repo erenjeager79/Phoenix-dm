@@ -20,9 +20,10 @@ import java.util.concurrent.Executors
 
 /** User-initiated download worker. Uses range transfer when safe; otherwise delegates to DownloadManager. */
 class DownloadService : Service() {
-    private val executor = Executors.newCachedThreadPool()
+    private val executor = Executors.newSingleThreadExecutor()
     private val lock = Any()
     private var activeJobs = 0
+    @Volatile private var lastNotifiedPercent = -1
 
     override fun onCreate() {
         super.onCreate()
@@ -41,6 +42,7 @@ class DownloadService : Service() {
         synchronized(lock) { activeJobs++ }
         executor.execute {
             try {
+                lastNotifiedPercent = -1
                 download(url, name, request.getStringExtra(EXTRA_USER_AGENT), request.getStringExtra(EXTRA_MIME),
                     request.getStringExtra(EXTRA_COOKIE), request.getStringExtra(EXTRA_REFERER))
             } catch (error: Exception) {
@@ -78,7 +80,13 @@ class DownloadService : Service() {
         }
         val staging = File(cacheDir, "${System.nanoTime()}-$name.part")
         try {
-            SegmentedHttpDownloader().download(url, staging, DEFAULT_WORKERS, headers)
+            SegmentedHttpDownloader().download(url, staging, DEFAULT_WORKERS, headers) { downloaded, total ->
+                val percent = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                if (percent != lastNotifiedPercent) {
+                    lastNotifiedPercent = percent
+                    updateProgress(name, percent)
+                }
+            }
         } catch (_: Exception) {
             staging.delete()
             enqueueSystemDownload(url, name, userAgent, mimeType, cookie, referer)
@@ -134,23 +142,29 @@ class DownloadService : Service() {
         }
     }
 
+    private fun updateProgress(name: String, percent: Int) {
+        val notification = buildNotification("Downloading $name · $percent%", percent)
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, notification)
+    }
+
     private fun postCompletion(message: String) {
         val notification = buildNotification(message).apply { flags = flags or Notification.FLAG_AUTO_CANCEL }
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, notification)
     }
 
-    private fun buildNotification(text: String): Notification {
+    private fun buildNotification(text: String, percent: Int? = null): Notification {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
-        return builder.setSmallIcon(android.R.drawable.stat_sys_download)
+        builder.setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("FLUX download")
             .setContentText(text)
-            .setOngoing(text.startsWith("Starting "))
-            .build()
+            .setOngoing(percent != null || text.startsWith("Starting "))
+        percent?.let { builder.setProgress(100, it, false) }
+        return builder.build()
     }
 
     private fun createNotificationChannel() {

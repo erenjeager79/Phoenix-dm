@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /** Result of a completed range download into an app-private staging file. */
 data class SegmentedDownloadResult(
@@ -38,7 +39,8 @@ class SegmentedHttpDownloader(
         url: String,
         stagingFile: File,
         requestedWorkers: Int,
-        requestHeaders: Map<String, String> = emptyMap()
+        requestHeaders: Map<String, String> = emptyMap(),
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): SegmentedDownloadResult {
         require(requestedWorkers in 1..ByteRangePlanner.MAX_WORKERS) {
             "Worker count must be between 1 and ${ByteRangePlanner.MAX_WORKERS}"
@@ -65,9 +67,17 @@ class SegmentedHttpDownloader(
             RandomAccessFile(stagingFile, "rw").use { output ->
                 output.setLength(totalBytes)
                 val completion: CompletionService<Unit> = ExecutorCompletionService(executor)
+                val downloadedBytes = AtomicLong(0L)
+                val progressLock = Any()
                 ranges.forEach { range ->
                     completion.submit {
-                        downloadRange(finalUrl, range, totalBytes, probe, output.channel, activeConnections, requestHeaders)
+                        downloadRange(
+                            finalUrl, range, totalBytes, probe, output.channel, activeConnections, requestHeaders
+                        ) { count ->
+                            synchronized(progressLock) {
+                                onProgress(downloadedBytes.addAndGet(count), totalBytes)
+                            }
+                        }
                     }
                 }
                 try {
@@ -105,7 +115,8 @@ class SegmentedHttpDownloader(
         probe: RangeProbeResult,
         channel: FileChannel,
         activeConnections: MutableSet<HttpURLConnection>,
-        requestHeaders: Map<String, String>
+        requestHeaders: Map<String, String>,
+        onBytesRead: (Long) -> Unit
     ) {
         val connection = connectionFactory(url)
         activeConnections.add(connection)
@@ -157,6 +168,7 @@ class SegmentedHttpDownloader(
                         filePosition += written
                     }
                     remaining -= count
+                    onBytesRead(count.toLong())
                 }
                 if (input.read() != -1) throw IOException("Segment response contained extra bytes")
             }
