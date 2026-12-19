@@ -4,7 +4,7 @@ Updated: 2026-12-19
 
 ## Blockers
 
-- **Device installation and live-server probing are unverified.** All 19 JVM unit tests and the debug APK build pass in GitHub Actions run `50488440254`, which uploaded the current `flux-debug-apk` artifact. No Android device or real HTTP test server is available here for runtime verification; this sandbox also cannot download artifacts from GitHub's external artifact storage host.
+- **Device and production-server verification are unverified.** JVM tests now include a real loopback HTTP server; all 19 prior unit tests and the APK build pass in CI run `50488440254`. No Android device or external production server is available here for runtime/performance verification; this sandbox also cannot download artifacts from GitHub's external artifact storage host.
 - **Intermittent dependency throttling:** one push-triggered build received HTTP 429 responses from Maven Central while fetching Gradle plugin dependencies. The same source commit built and uploaded the APK successfully in the PR-triggered run `50483059182`. Branch pushes now rely on the PR workflow instead of launching duplicate builds; `main` pushes still build.
 
 ## Defect record: Java/Kotlin target mismatch
@@ -34,7 +34,7 @@ Updated: 2026-12-19
 - **Regression check:** CI `:app:assembleDebug` passed in run `50481829912`.
 - **Prevention:** Use explicit setters for setter-only Java APIs and qualify outer Activity members in callbacks nested inside receiver lambdas.
 
-- **Advanced download and browser features remain absent.** Basic WebView download events enqueue through Android's system `DownloadManager` and save to public Downloads. A tested range planner, HTTP probe, and segmented staging writer now exist, but the custom writer is not connected to the app's download path and has only fake-connection unit tests (no live-server/device validation). There is no app-managed queue/UI, resume/retry controls, integrity hashing, media sniffer, ad/tracker filter, or custom SAF export/recovery flow. DownloadManager requests do not forward WebView cookies, so authenticated downloads may fail.
+- **Advanced download and browser features remain absent.** Basic WebView download events enqueue through Android's system `DownloadManager` and save to public Downloads. A tested range planner, HTTP probe, and segmented staging writer now exist, with fake-connection and loopback HTTP integration tests; the custom writer is not connected to the app's download path and has not been verified on Android devices. There is no app-managed queue/UI, resume/retry controls, integrity hashing, media sniffer, ad/tracker filter, or custom SAF export/recovery flow. DownloadManager requests do not forward WebView cookies, so authenticated downloads may fail.
 
 ## Risks to track during implementation
 
