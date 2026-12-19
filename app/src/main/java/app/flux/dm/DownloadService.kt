@@ -98,14 +98,13 @@ class DownloadService : Service() {
             postCompletion("Waiting for an unmetered network: $name")
             return
         }
-        // Cookies/referrers are intentionally left to DownloadManager: the segmented engine currently
-        // sends only the non-sensitive User-Agent header and never forwards session secrets to redirects.
-        if (!cookie.isNullOrBlank() || !referer.isNullOrBlank()) {
-            enqueueSystemDownload(historyId, url, name, userAgent, mimeType, cookie, referer, allowMetered)
-            postCompletion("Downloading via Android: $name")
-            return
+        // Session headers may be used by the segmented path only on the original origin; the
+        // probe/downloader strip them after any cross-origin redirect to avoid leaking credentials.
+        val headers = buildMap {
+            userAgent?.takeIf { it.isNotBlank() }?.let { put("User-Agent", it) }
+            cookie?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }
+            referer?.takeIf { it.isNotBlank() }?.let { put("Referer", it) }
         }
-        val headers = userAgent?.takeIf { it.isNotBlank() }?.let { mapOf("User-Agent" to it) } ?: emptyMap()
         val probe = try {
             HttpRangeProbe().probe(url, headers)
         } catch (error: Exception) {

@@ -45,6 +45,7 @@ class HttpRangeProbe(
             throw IllegalArgumentException("Invalid download URL", error)
         }
         requireHttpUrl(currentUrl)
+        val originalUrl = currentUrl
         var hasUsedHttps = currentUrl.protocol.equals("https", ignoreCase = true)
         var redirects = 0
 
@@ -54,7 +55,9 @@ class HttpRangeProbe(
                 connection.requestMethod = "GET"
                 connection.setRequestProperty("Range", "bytes=0-0")
                 connection.setRequestProperty("Accept-Encoding", "identity")
-                requestHeaders.forEach { (name, value) -> connection.setRequestProperty(name, value) }
+                val headersForOrigin = if (sameOrigin(originalUrl, currentUrl)) requestHeaders else
+                    requestHeaders.filterKeys { it.equals("User-Agent", ignoreCase = true) }
+                headersForOrigin.forEach { (name, value) -> connection.setRequestProperty(name, value) }
                 connection.connectTimeout = CONNECT_TIMEOUT_MILLIS
                 connection.readTimeout = READ_TIMEOUT_MILLIS
                 connection.instanceFollowRedirects = false
@@ -130,6 +133,12 @@ class HttpRangeProbe(
         finalUrl = url.toExternalForm(),
         failure = failure
     )
+
+    private fun sameOrigin(left: URL, right: URL): Boolean {
+        fun effectivePort(url: URL) = if (url.port >= 0) url.port else url.defaultPort
+        return left.protocol.equals(right.protocol, ignoreCase = true) &&
+            left.host.equals(right.host, ignoreCase = true) && effectivePort(left) == effectivePort(right)
+    }
 
     private fun requireHttpUrl(url: URL) {
         require(

@@ -130,6 +130,32 @@ class HttpRangeProbeTest {
     }
 
     @Test
+    fun doesNotForwardSessionHeadersAcrossOrigins() {
+        val first = FakeConnection(
+            URL("https://example.test/start"),
+            302,
+            headers = mapOf("Location" to "https://cdn.example.test/file")
+        )
+        val second = FakeConnection(
+            URL("https://cdn.example.test/file"),
+            HttpURLConnection.HTTP_PARTIAL,
+            headers = mapOf("Content-Range" to "bytes 0-0/10", "Content-Length" to "1", "ETag" to "\"v1\""),
+            body = byteArrayOf(1)
+        )
+        val connections = ArrayDeque(listOf(first, second))
+
+        HttpRangeProbe { connections.removeFirst() }.probe(
+            "https://example.test/start",
+            mapOf("Cookie" to "session=secret", "Referer" to "https://example.test/page", "User-Agent" to "FLUX-test")
+        )
+
+        assertEquals("session=secret", first.getRequestProperty("Cookie"))
+        assertEquals("FLUX-test", second.getRequestProperty("User-Agent"))
+        assertNull(second.getRequestProperty("Cookie"))
+        assertNull(second.getRequestProperty("Referer"))
+    }
+
+    @Test
     fun refusesHttpsDowngradeRedirects() {
         var connectionCount = 0
         val error = assertThrows(IOException::class.java) {

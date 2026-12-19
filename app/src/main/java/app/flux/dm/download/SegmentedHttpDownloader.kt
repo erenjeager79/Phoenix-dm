@@ -54,6 +54,9 @@ class SegmentedHttpDownloader(
         val totalBytes = probe.totalBytes
             ?: throw IOException("Range probe did not provide a known resource length")
         val finalUrl = URL(probe.finalUrl)
+        val initialUrl = URL(url)
+        val rangeHeaders = if (sameOrigin(initialUrl, finalUrl)) requestHeaders else
+            requestHeaders.filterKeys { it.equals("User-Agent", ignoreCase = true) }
         val ranges = ByteRangePlanner.plan(totalBytes, requestedWorkers)
         val parent = stagingFile.absoluteFile.parentFile
             ?: throw IOException("Staging file must have a parent directory")
@@ -72,7 +75,7 @@ class SegmentedHttpDownloader(
                 ranges.forEach { range ->
                     completion.submit {
                         downloadRange(
-                            finalUrl, range, totalBytes, probe, output.channel, activeConnections, requestHeaders
+                            finalUrl, range, totalBytes, probe, output.channel, activeConnections, rangeHeaders
                         ) { count ->
                             synchronized(progressLock) {
                                 onProgress(downloadedBytes.addAndGet(count), totalBytes)
@@ -176,6 +179,12 @@ class SegmentedHttpDownloader(
             activeConnections.remove(connection)
             connection.disconnect()
         }
+    }
+
+    private fun sameOrigin(left: URL, right: URL): Boolean {
+        fun effectivePort(url: URL) = if (url.port >= 0) url.port else url.defaultPort
+        return left.protocol.equals(right.protocol, ignoreCase = true) &&
+            left.host.equals(right.host, ignoreCase = true) && effectivePort(left) == effectivePort(right)
     }
 
     private fun isExpectedContentRange(value: String?, expected: ByteRange, totalBytes: Long): Boolean {
